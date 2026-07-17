@@ -1,2 +1,3 @@
 # DisasterPro
 Smart disaster response system using Enhanced Dijkstra's Algorithm, Binary Min-Heap, priority-based dispatch, and emergency routing.
+DisasterPro is a web-based disaster management and emergency response platform that models a road network as a weighted graph and finds the shortest evacuation routes using an enhanced implementation of Dijkstra's Algorithm. The project includes Binary Min-Heap optimization, a severity-based priority queue for incident dispatch, interactive graph visualization, multiple user roles (Citizen, Relief Camp, and Command Center), and support for comparing Dijkstra and A routing algorithms.
