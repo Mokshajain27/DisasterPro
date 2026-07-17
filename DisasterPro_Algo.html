@@ -1,0 +1,970 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DisasterPro // Dijkstra Engine</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#eef2f7; --panel:#ffffff; --panel-alt:#f4f7fb; --border:#dbe2ec;
+    --text:#182338; --text-dim:#5b6b85; --text-faint:#93a0b8;
+    --alert:#e0304f; --route:#0ea394; --warn:#c97a00; --safe:#2f6fed; --good:#1f9254; --astar:#8b5cf6;
+    --mono:'Space Mono', monospace; --body:'Inter', sans-serif;
+    --shadow: 0 1px 2px rgba(24,35,56,.06), 0 1px 12px rgba(24,35,56,.04);
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;height:100%;background:var(--bg);color:var(--text);font-family:var(--body);overflow:hidden;}
+  #app{display:flex;flex-direction:column;height:100vh;}
+
+  #topbar{display:flex;align-items:center;gap:14px;padding:10px 18px;background:var(--panel);border-bottom:1px solid var(--border);flex-shrink:0;flex-wrap:wrap;}
+  .brand{display:flex;align-items:center;gap:10px;}
+  .brand-dot{width:10px;height:10px;border-radius:50%;background:var(--route);box-shadow:0 0 8px rgba(14,163,148,.5);animation:pulse 2s infinite;}
+  @keyframes pulse{0%,100%{opacity:1;}50%{opacity:.35;}}
+  .brand-name{font-family:var(--mono);font-weight:700;font-size:15px;letter-spacing:2px;color:var(--text);}
+  .brand-sub{font-family:var(--mono);font-size:10px;color:var(--text-faint);letter-spacing:1px;}
+  #topbar .spacer{flex:1;}
+  .role-tabs{display:flex;gap:4px;background:var(--panel-alt);padding:4px;border-radius:9px;border:1px solid var(--border);}
+  .role-tab{background:transparent;border:none;padding:9px 14px;font-family:var(--mono);font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--text-dim);cursor:pointer;border-radius:6px;width:auto;font-weight:700;}
+  .role-tab.active{background:var(--panel);color:var(--text);box-shadow:var(--shadow);}
+  .role-tab:hover{color:var(--route);}
+  .algo-picker{display:flex;align-items:center;gap:6px;font-family:var(--mono);font-size:10px;letter-spacing:1px;color:var(--text-dim);}
+  .algo-picker select{font-family:var(--mono);font-size:11px;padding:7px 10px;border-radius:6px;border:1px solid var(--border);background:var(--panel-alt);color:var(--text);font-weight:700;}
+  #clock{font-family:var(--mono);font-size:13px;color:var(--text-dim);letter-spacing:1px;}
+
+  #viewport{position:relative;flex:1;min-height:0;}
+  .role-view{position:absolute;inset:0;display:grid;grid-template-columns:300px 1fr 340px;visibility:hidden;opacity:0;pointer-events:none;transition:opacity .12s;}
+  .role-view.active{visibility:visible;opacity:1;pointer-events:auto;}
+  .panel{display:flex;flex-direction:column;gap:12px;padding:14px;overflow-y:auto;border-right:1px solid var(--border);}
+  .panel:last-child{border-right:none;}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px;box-shadow:var(--shadow);}
+  .card h3{margin:0 0 10px;font-family:var(--mono);font-size:12px;letter-spacing:1px;text-transform:uppercase;color:var(--text);display:flex;align-items:center;justify-content:space-between;}
+  .hint{font-size:11px;color:var(--text-dim);line-height:1.5;margin:0 0 8px;}
+  label{display:block;font-family:var(--mono);font-size:9px;letter-spacing:1px;text-transform:uppercase;color:var(--text-faint);margin:10px 0 4px;}
+  input,select{width:100%;padding:9px 10px;border-radius:6px;border:1px solid var(--border);background:var(--panel-alt);color:var(--text);font-family:var(--body);font-size:12px;}
+  .chk-group{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;}
+  .chk{display:flex;align-items:center;gap:5px;font-size:11px;background:var(--panel-alt);border:1px solid var(--border);border-radius:6px;padding:5px 9px;width:auto;}
+  .chk input{width:auto;}
+  button{font-family:var(--mono);font-size:11px;letter-spacing:1px;text-transform:uppercase;padding:10px 14px;border-radius:6px;border:1px solid var(--border);cursor:pointer;background:var(--panel-alt);color:var(--text);font-weight:700;transition:.15s;width:100%;}
+  button:hover{border-color:var(--route);color:var(--route);}
+  button:disabled{opacity:.45;cursor:not-allowed;}
+  button.primary{background:var(--alert);border-color:var(--alert);color:#fff;margin-top:12px;}
+  button.primary:hover{background:#c22743;color:#fff;}
+  button.accent{background:var(--route);border-color:var(--route);color:#fff;}
+  button.accent:hover{background:#0c8c7f;color:#fff;}
+  button.ghost{background:transparent;}
+  button.small{padding:6px 8px;font-size:9px;width:auto;}
+  .btn-row{display:flex;gap:8px;}
+  .btn-row button{flex:1;}
+
+  .stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+  .stat-box{background:var(--panel-alt);border:1px solid var(--border);border-radius:8px;padding:10px;text-align:center;}
+  .stat-box .n{font-family:var(--mono);font-size:20px;font-weight:700;}
+  .stat-box .l{font-size:9px;color:var(--text-faint);text-transform:uppercase;letter-spacing:.5px;margin-top:2px;}
+
+  .mapWrap{position:relative;background:var(--panel-alt);}
+  svg.netmap{width:100%;height:100%;display:block;cursor:pointer;}
+  .map-hint{position:absolute;bottom:10px;left:10px;right:10px;background:rgba(255,255,255,.94);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:10px;color:var(--text-dim);}
+  .legend{display:flex;gap:12px;margin-top:5px;flex-wrap:wrap;}
+  .legend span{display:flex;align-items:center;gap:4px;font-size:10px;}
+  .legend i{width:9px;height:9px;border-radius:50%;display:inline-block;}
+  .map-banner{position:absolute;top:10px;left:10px;right:10px;background:var(--good);color:#fff;font-family:var(--mono);font-size:11px;padding:8px 10px;border-radius:8px;display:none;}
+
+  .badge{font-family:var(--mono);font-size:9px;padding:2px 7px;border-radius:20px;letter-spacing:.5px;text-transform:uppercase;font-weight:700;}
+  .badge.queued{background:#fff3cd;color:#8a6300;}
+  .badge.assigned{background:#dbeafe;color:#1e50b0;}
+  .badge.dispatched{background:#d8f5ef;color:#0c7a6d;}
+  .badge.onscene{background:#e8dcff;color:#5b2ea6;}
+  .badge.resolved{background:#e3f8ea;color:#1f7a44;}
+  .badge.crit{background:#ffe0e5;color:#a3123a;}
+  .badge.high{background:#ffedd6;color:#9a5a00;}
+  .badge.med{background:#eef1f6;color:#5b6b85;}
+
+  .req-card,.log-line{border:1px solid var(--border);border-radius:8px;padding:9px 10px;font-size:11px;background:var(--panel-alt);}
+  .log-line{font-family:var(--mono);font-size:10.5px;color:var(--text-dim);border:none;border-left:2px solid var(--border);border-radius:4px;padding:5px 8px;margin-bottom:4px;background:transparent;}
+  .log-line.ok{border-left-color:var(--good);}
+  .log-line.err{border-left-color:var(--alert);}
+  .log-line.tri{border-left-color:var(--warn);}
+  .log-line.algo{border-left-color:var(--astar);}
+  #logsCommand,#logsRelief,#triageLog,#engineLog{max-height:100%;overflow-y:auto;}
+
+  table{width:100%;border-collapse:collapse;font-size:11px;}
+  th,td{text-align:left;padding:6px 4px;border-bottom:1px solid var(--border);}
+  th{font-family:var(--mono);font-size:9px;letter-spacing:1px;text-transform:uppercase;color:var(--text-faint);}
+
+  .gauge-track{width:100%;height:8px;background:var(--panel-alt);border:1px solid var(--border);border-radius:6px;overflow:hidden;margin-top:6px;}
+  .gauge-fill{height:100%;background:var(--route);transition:width .3s;}
+  .gauge-label{display:flex;justify-content:space-between;font-family:var(--mono);font-size:11px;margin-top:8px;}
+
+  .modal-backdrop{position:fixed;inset:0;background:rgba(24,35,56,.45);display:none;align-items:center;justify-content:center;z-index:50;}
+  .modal-backdrop.show{display:flex;}
+  .modal{background:var(--panel);border-radius:12px;padding:20px;width:340px;box-shadow:0 20px 60px rgba(0,0,0,.25);}
+  .modal h3{margin:0 0 12px;font-family:var(--mono);font-size:12px;letter-spacing:1px;}
+
+  ::-webkit-scrollbar{width:7px;} ::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px;}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="topbar">
+    <div class="brand">
+      <div class="brand-dot"></div>
+      <div>
+        <div class="brand-name">DISASTERPRO</div>
+        <div class="brand-sub">INDORE RESPONSE NETWORK — GRAPH ENGINE</div>
+      </div>
+    </div>
+    <div class="role-tabs">
+      <button class="role-tab active" data-role="user">🧍 Citizen</button>
+      <button class="role-tab" data-role="relief">🏕️ Relief Point</button>
+      <button class="role-tab" data-role="command">🛰️ Command</button>
+    </div>
+    <div class="spacer"></div>
+    <div class="algo-picker">
+      <span>ROUTING ENGINE</span>
+      <select id="algoSelect">
+        <option value="dijkstra" selected>Dijkstra (priority)</option>
+        <option value="astar">A* (heuristic)</option>
+      </select>
+    </div>
+    <div id="clock">--:--:--</div>
+  </div>
+
+  <div id="viewport">
+
+    <!-- ============ CITIZEN VIEW ============ -->
+    <div class="role-view active" id="view-user">
+      <div class="panel">
+        <div class="card">
+          <h3>Report Emergency</h3>
+          <p class="hint">Your request enters the live triage priority queue. Higher severity and larger groups go first; the routing engine then finds your nearest available camp on the road-network graph.</p>
+          <label>Your name</label>
+          <input id="uName" placeholder="e.g. Ramesh Yadav">
+          <label>Contact number</label>
+          <input id="uContact" placeholder="e.g. 98xxxxxxx0">
+          <label>Your location</label>
+          <select id="uLocSelect"></select>
+          <label>People in your group</label>
+          <input id="uPeople" type="number" min="1" value="1">
+          <label>Severity</label>
+          <select id="uSeverity">
+            <option>Critical</option>
+            <option selected>High</option>
+            <option>Medium</option>
+          </select>
+          <label>What do you need?</label>
+          <div class="chk-group" id="uNeeds">
+            <label class="chk"><input type="checkbox" value="Rescue"> Rescue</label>
+            <label class="chk"><input type="checkbox" value="Medical"> Medical</label>
+            <label class="chk"><input type="checkbox" value="Water"> Water</label>
+            <label class="chk"><input type="checkbox" value="Food"> Food</label>
+            <label class="chk"><input type="checkbox" value="Shelter"> Shelter</label>
+          </div>
+          <button class="primary" id="uSubmitBtn">🚨 Send SOS</button>
+        </div>
+      </div>
+
+      <div class="panel mapWrap" id="mapWrapUser" style="padding:0;">
+        <svg class="netmap" id="map-user" viewBox="0 0 820 700"></svg>
+        <div class="map-banner" id="uBanner"></div>
+        <div class="map-hint">
+          <b>This is your view.</b> Only your own SOS and its matched camp/route are shown.
+          <div class="legend">
+            <span><i style="background:#2f6fed"></i>Relief camp</span>
+            <span><i style="background:#e0304f"></i>Your SOS</span>
+            <span><i style="background:#0ea394"></i>Response team</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="card"><h3>My Requests</h3><div id="myRequests" style="display:flex;flex-direction:column;gap:10px;"></div></div>
+        <div class="card">
+          <h3>Network Status</h3>
+          <div class="stat-grid">
+            <div class="stat-box"><div class="n" id="uHelpedCount">0</div><div class="l">People helped today</div></div>
+            <div class="stat-box"><div class="n" id="uAvgEta">—</div><div class="l">Avg response (min)</div></div>
+          </div>
+        </div>
+        <div class="card">
+          <h3>How This Works</h3>
+          <p class="hint"><b>Two separate algorithms</b> run here. A <b>priority queue</b> (severity → group size → arrival time) decides <i>who</i> gets matched first when several SOS land together. Then <b>Dijkstra's algorithm</b> (or A*, if selected up top) searches the road-network graph to decide the <i>shortest route</i> to the best camp.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ RELIEF VIEW ============ -->
+    <div class="role-view" id="view-relief">
+      <div class="panel">
+        <div class="card">
+          <h3>Logged in as</h3>
+          <select id="reliefCampSelect"></select>
+          <label>Operational status</label>
+          <select id="reliefStatusSelect">
+            <option value="Available">Available</option>
+            <option value="Standby">Standby</option>
+            <option value="Full">Full</option>
+          </select>
+          <label>Capacity</label>
+          <div class="gauge-label"><span id="reliefOccLabel">0 / 0</span><span id="reliefOccPct">0%</span></div>
+          <div class="gauge-track"><div class="gauge-fill" id="reliefGauge" style="width:0%;"></div></div>
+        </div>
+        <div class="card">
+          <h3>Resource Inventory</h3>
+          <label>Medical kits</label><input id="resMedical" type="number" min="0">
+          <label>Food packs</label><input id="resFood" type="number" min="0">
+          <label>Water units</label><input id="resWater" type="number" min="0">
+          <label>Blankets</label><input id="resBlankets" type="number" min="0">
+          <button class="accent" id="reliefUpdateInventoryBtn" style="margin-top:10px;">Update Inventory</button>
+        </div>
+      </div>
+
+      <div class="panel mapWrap" id="mapWrapRelief" style="padding:0;">
+        <svg class="netmap" id="map-relief" viewBox="0 0 820 700"></svg>
+        <div class="map-hint">
+          <b>Assigned incidents</b> for this camp, with the graph-shortest route. Dispatch to animate the team live.
+          <div class="legend">
+            <span><i style="background:#2f6fed"></i>This camp</span>
+            <span><i style="background:#e0304f"></i>Assigned SOS</span>
+            <span><i style="background:#0ea394"></i>Team en route</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="card"><h3>Incoming Assignments <span id="reliefQueueCount"></span></h3><div id="reliefQueue" style="display:flex;flex-direction:column;gap:10px;"></div></div>
+        <div class="card"><h3>Camp Activity Log</h3><div id="logsRelief"></div></div>
+      </div>
+    </div>
+
+    <!-- ============ COMMAND VIEW ============ -->
+    <div class="role-view" id="view-command">
+      <div class="panel">
+        <div class="card">
+          <h3>Log SOS Manually</h3>
+          <label>Location</label>
+          <select id="cLocSelect"></select>
+          <label>People affected</label>
+          <input id="cPeople" type="number" min="1" value="4">
+          <label>Severity</label>
+          <select id="cSeverity">
+            <option>Critical</option><option>High</option><option selected>Medium</option>
+          </select>
+          <button class="primary" id="cCreateBtn">＋ Create SOS</button>
+          <button class="ghost" id="cBurstBtn" style="margin-top:8px;">⚡ Simulate simultaneous SOS burst</button>
+        </div>
+        <div class="stat-grid">
+          <div class="stat-box"><div class="n" id="cActiveCount">0</div><div class="l">Active</div></div>
+          <div class="stat-box"><div class="n" id="cAvgDist">—</div><div class="l">Avg km</div></div>
+          <div class="stat-box"><div class="n" id="cAvgEta">—</div><div class="l">Avg ETA min</div></div>
+          <div class="stat-box"><div class="n" id="cCapUtil">—</div><div class="l">Capacity used</div></div>
+        </div>
+        <div class="card" style="flex:1;">
+          <h3>Severity Breakdown</h3>
+          <div id="sevBars" style="display:flex;flex-direction:column;gap:8px;margin-top:6px;"></div>
+        </div>
+      </div>
+
+      <div class="panel mapWrap" id="mapWrapCommand" style="padding:0;">
+        <svg class="netmap" id="map-command" viewBox="0 0 820 700"></svg>
+        <div class="map-hint">
+          <b>Click any node</b> to drop an SOS there.
+          <div class="legend">
+            <span><i style="background:#2f6fed"></i>Relief camp</span>
+            <span><i style="background:#e0304f"></i>SOS</span>
+            <span><i style="background:#0ea394"></i>Team en route</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="card">
+          <h3>Priority Queue <span class="hint" style="margin:0;font-size:9px;">(triage order)</span></h3>
+          <table><thead><tr><th>#</th><th>ID</th><th>Sev</th><th>Ppl</th><th>Status</th><th>Camp</th><th>Km</th></tr></thead><tbody id="priorityQueueBody"></tbody></table>
+        </div>
+        <div class="card">
+          <h3>Triage Decisions</h3>
+          <p class="hint">Ranks simultaneous SOS bursts: severity → group size → arrival time.</p>
+          <div id="triageLog" style="max-height:120px;"></div>
+        </div>
+        <div class="card">
+          <h3>Routing Engine Log <span class="hint" style="margin:0;font-size:9px;" id="engineAlgoLabel">(Dijkstra)</span></h3>
+          <p class="hint">Live pop/relax trace of the last shortest-path computation.</p>
+          <div id="engineLog" style="max-height:150px;"></div>
+        </div>
+        <div class="card">
+          <h3>Relief Points <button class="small ghost" id="addCampBtn" style="width:auto;">＋ Add</button></h3>
+          <div id="campsStatusList"></div>
+        </div>
+        <div class="card"><h3>Full Activity Log</h3><div id="logsCommand"></div></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<div class="modal-backdrop" id="addCampModal">
+  <div class="modal">
+    <h3>NEW RELIEF POINT</h3>
+    <label>Name</label>
+    <input id="newCampName" placeholder="e.g. Palasia Community Center">
+    <label>Graph node</label>
+    <select id="newCampNode"></select>
+    <label>Capacity (people)</label>
+    <input id="newCampCapacity" type="number" min="1" value="40">
+    <div class="btn-row" style="margin-top:14px;">
+      <button class="ghost" id="cancelCampBtn">Cancel</button>
+      <button class="accent" id="confirmCampBtn">Create camp</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   GRAPH — the ONLY data structure routing runs on. Weighted,
+   undirected. No external maps/routing API is used anywhere
+   in this file.
+   ============================================================ */
+const NODES = [
+  {id:'RJW', name:'Rajwada',        x:90,  y:360},
+  {id:'VJN', name:'Vijay Nagar',    x:430, y:110},
+  {id:'PLS', name:'Palasia',        x:300, y:250},
+  {id:'SUK', name:'Sukhliya',       x:560, y:70},
+  {id:'BWK', name:'Bhawarkuan',     x:170, y:540},
+  {id:'MGR', name:'MG Road',        x:250, y:400},
+  {id:'RAU', name:'Rau',            x:50,  y:630},
+  {id:'BNS', name:'Bengali Square', x:400, y:480},
+  {id:'LIG', name:'LIG Colony',     x:500, y:570},
+  {id:'NIP', name:'Nipania',        x:710, y:190},
+  {id:'ABR', name:'AB Road',        x:620, y:340},
+  {id:'OPL', name:'Old Palasia',    x:340, y:170},
+  {id:'SDN', name:'Sudama Nagar',   x:220, y:480},
+  {id:'KHJ', name:'Khajrana',       x:480, y:270},
+  {id:'ANP', name:'Annapurna Rd',   x:120, y:460},
+  {id:'SC8', name:'Scheme 78',      x:600, y:450},
+  {id:'SPC', name:'Super Corridor', x:760, y:400},
+  {id:'APT', name:'Airport Road',   x:690, y:80},
+];
+const EDGE_PAIRS = [
+  ['RJW','PLS'],['RJW','MGR'],['RJW','ANP'],
+  ['PLS','OPL'],['PLS','MGR'],['PLS','KHJ'],
+  ['OPL','VJN'],['OPL','KHJ'],
+  ['VJN','SUK'],['VJN','KHJ'],['VJN','NIP'],
+  ['SUK','NIP'],['SUK','APT'],
+  ['NIP','APT'],['NIP','ABR'],['NIP','SPC'],
+  ['KHJ','ABR'],['KHJ','BNS'],
+  ['ABR','SPC'],['ABR','SC8'],
+  ['MGR','BWK'],['MGR','SDN'],['MGR','BNS'],
+  ['BWK','RAU'],['BWK','ANP'],['BWK','SDN'],
+  ['SDN','ANP'],['SDN','BNS'],
+  ['BNS','LIG'],['BNS','SC8'],
+  ['LIG','SC8'],['LIG','SPC'],
+  ['SC8','SPC'],
+  ['RAU','ANP'],
+];
+const SCALE = 45; // px-to-km-ish divisor, keeps A*'s heuristic admissible
+function euclid(a,b){ return Math.hypot(a.x-b.x, a.y-b.y); }
+const nodeById = Object.fromEntries(NODES.map(n=>[n.id,n]));
+const adjacency = {};
+NODES.forEach(n => adjacency[n.id] = []);
+const edgeWeight = {};
+EDGE_PAIRS.forEach(([u,v]) => {
+  const w = Math.ceil(euclid(nodeById[u], nodeById[v]) / SCALE);
+  adjacency[u].push({to:v, weight:w});
+  adjacency[v].push({to:u, weight:w});
+  edgeWeight[[u,v].sort().join('-')] = w;
+});
+
+/* ============================================================
+   BINARY MIN-HEAP + DIJKSTRA (single-source, all destinations)
+   This is the PRIORITY / default routing engine.
+   ============================================================ */
+class MinHeap{
+  constructor(){ this.d=[]; }
+  size(){ return this.d.length; }
+  push(item){ this.d.push(item); let i=this.d.length-1;
+    while(i>0){ const p=(i-1)>>1; if(this.d[p].dist<=this.d[i].dist)break; [this.d[p],this.d[i]]=[this.d[i],this.d[p]]; i=p; } }
+  pop(){ const top=this.d[0]; const last=this.d.pop();
+    if(this.d.length){ this.d[0]=last; let i=0;
+      while(true){ let s=i,l=2*i+1,r=2*i+2;
+        if(l<this.d.length && this.d[l].dist<this.d[s].dist) s=l;
+        if(r<this.d.length && this.d[r].dist<this.d[s].dist) s=r;
+        if(s===i)break; [this.d[s],this.d[i]]=[this.d[i],this.d[s]]; i=s; } }
+    return top; }
+}
+function dijkstraAll(source, log){
+  const dist={}, prev={}, done={};
+  NODES.forEach(n => { dist[n.id]=Infinity; prev[n.id]=null; done[n.id]=false; });
+  dist[source]=0;
+  const heap=new MinHeap(); heap.push({node:source,dist:0});
+  if(log) log.push({t:'start', algo:'Dijkstra', msg:`Dijkstra from ${nodeName(source)} — priority queue seeded with {${source}:0}.`});
+  while(heap.size()){
+    const {node:u, dist:d} = heap.pop();
+    if(done[u] || d>dist[u]) continue;
+    done[u]=true;
+    if(log) log.push({t:'visit', node:u, dist:d, msg:`Pop ${nodeName(u)} (dist=${d}) — finalized.`});
+    for(const {to:v, weight:w} of adjacency[u]){
+      if(done[v]) continue;
+      const cand = dist[u]+w;
+      if(cand < dist[v]){
+        dist[v]=cand; prev[v]=u; heap.push({node:v,dist:cand});
+        if(log) log.push({t:'relax', node:v, from:u, msg:`Relax ${u}→${v} (w=${w}): dist[${v}] = ${cand}.`});
+      }
+    }
+  }
+  return {dist, prev};
+}
+function nodeName(id){ return `${id} (${nodeById[id].name})`; }
+
+/* ============================================================
+   A* — point-to-point alternative algorithm. Uses a straight-line
+   (Euclidean/SCALE) heuristic, which is admissible because it's
+   always ≤ the true graph distance (triangle inequality).
+   ============================================================ */
+function heuristic(a,b){ return euclid(nodeById[a], nodeById[b]) / SCALE; }
+function aStar(source, target, log){
+  const g={}, prev={}, done={};
+  NODES.forEach(n => { g[n.id]=Infinity; prev[n.id]=null; done[n.id]=false; });
+  g[source]=0;
+  const heap=new MinHeap();
+  heap.push({node:source, dist: heuristic(source,target)});
+  if(log) log.push({t:'start', algo:'A*', msg:`A* from ${nodeName(source)} to ${nodeName(target)} — f = g + h, h = straight-line/${SCALE}.`});
+  while(heap.size()){
+    const {node:u} = heap.pop();
+    if(done[u]) continue;
+    done[u]=true;
+    if(log) log.push({t:'visit', node:u, dist:g[u], msg:`Pop ${nodeName(u)} (g=${g[u]}, f=${(g[u]+heuristic(u,target)).toFixed(1)}).`});
+    if(u===target) break;
+    for(const {to:v, weight:w} of adjacency[u]){
+      if(done[v]) continue;
+      const cand = g[u]+w;
+      if(cand < g[v]){
+        g[v]=cand; prev[v]=u;
+        const f = cand + heuristic(v,target);
+        heap.push({node:v, dist:f});
+        if(log) log.push({t:'relax', node:v, from:u, msg:`Relax ${u}→${v} (w=${w}): g[${v}]=${cand}, h=${heuristic(v,target).toFixed(1)}, f=${f.toFixed(1)}.`});
+      }
+    }
+  }
+  const path=[]; let cur=target;
+  while(cur){ path.unshift(cur); cur=prev[cur]; }
+  return { distance: g[target], path: (path[0]===source? path: []) };
+}
+
+function reconstructPath(prev, target){
+  const path=[]; let cur=target;
+  while(cur){ path.unshift(cur); cur=prev[cur]; }
+  return path;
+}
+function pathDistance(path){
+  let total=0;
+  for(let i=0;i<path.length-1;i++) total += edgeWeight[[path[i],path[i+1]].sort().join('-')];
+  return total;
+}
+
+/* ============================================================
+   ROUTE — routes any incident node to any camp node using
+   whichever engine is currently selected up top.
+   ============================================================ */
+let currentAlgo = 'dijkstra';
+let lastEngineTrace = [];
+
+function computeRoute(fromNode, toNode){
+  const log = [];
+  let path, distanceKm;
+  if(currentAlgo === 'astar'){
+    const r = aStar(fromNode, toNode, log);
+    path = r.path; distanceKm = r.distance;
+  } else {
+    const {dist, prev} = dijkstraAll(fromNode, log);
+    path = reconstructPath(prev, toNode);
+    distanceKm = dist[toNode];
+  }
+  lastEngineTrace = log;
+  const etaMin = (distanceKm/30)*60; // assume 30km/h average response speed
+  return { path, distanceKm, etaMin, algo: currentAlgo };
+}
+
+/* Dijkstra's real advantage: ONE run answers "nearest camp among many".
+   We use this for actual camp selection (source = incident, evaluate all camp nodes
+   from the single dist map) regardless of which algo is selected for the visible
+   route, UNLESS A* is explicitly selected, in which case we honestly run A* once
+   per candidate camp (its natural point-to-point use case) so the log reflects
+   what's really being asked of each algorithm. */
+function findBestCamp(inc){
+  const candidates = Store.camps.filter(c => c.status==='Available' && (c.capacity-c.occupancy) >= inc.people);
+  if(candidates.length===0) return null;
+
+  if(currentAlgo==='dijkstra'){
+    const log=[];
+    const {dist, prev} = dijkstraAll(inc.nodeId, log);
+    log.push({t:'note', msg:`Single Dijkstra run from the incident yields distances to ALL ${candidates.length} candidate camp(s) at once — no need to re-run per camp.`});
+    let best=null;
+    candidates.forEach(c=>{
+      log.push({t:'note', msg:`Candidate ${c.name} (${c.nodeId}): distance = ${dist[c.nodeId]===Infinity?'unreachable':dist[c.nodeId]}`});
+      if(dist[c.nodeId] < Infinity && (!best || dist[c.nodeId] < dist[best.nodeId])) best=c;
+    });
+    lastEngineTrace = log;
+    if(!best) return null;
+    const path = reconstructPath(prev, best.nodeId);
+    return { camp:best, route:{ path, distanceKm: dist[best.nodeId], etaMin: (dist[best.nodeId]/30)*60, algo:'dijkstra' } };
+  } else {
+    const log=[];
+    log.push({t:'note', msg:`A* is point-to-point, so it must run once per candidate camp (${candidates.length} run(s)) instead of Dijkstra's single fan-out.`});
+    let best=null, bestRoute=null;
+    candidates.forEach(c=>{
+      const r = aStar(inc.nodeId, c.nodeId, log);
+      log.push({t:'note', msg:`Candidate ${c.name} (${c.nodeId}): A* distance = ${r.distance===Infinity?'unreachable':r.distance}`});
+      if(r.distance<Infinity && (!best || r.distance<bestRoute.distanceKm)){ best=c; bestRoute={path:r.path, distanceKm:r.distance, etaMin:(r.distance/30)*60, algo:'astar'}; }
+    });
+    lastEngineTrace = log;
+    if(!best) return null;
+    return { camp:best, route:bestRoute };
+  }
+}
+
+/* ============================================================
+   STORE + LOGGING
+   ============================================================ */
+const Store = { camps: [], incidents: [] };
+let nextIncidentId = 1, nextCampId = 1;
+function fmtTime(){ return new Date().toLocaleTimeString('en-GB'); }
+function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function logMain(msg, cls){ Store._mainLog = (Store._mainLog||[]); Store._mainLog.unshift({t:fmtTime(),msg,cls}); renderLogList('logsCommand', Store._mainLog); }
+function logCamp(camp, msg, cls){ camp.log = camp.log||[]; camp.log.unshift({t:fmtTime(),msg,cls}); if(selectedReliefCampId===camp.id) renderLogList('logsRelief', camp.log); }
+function logTriage(msg){ Store._triageLog=(Store._triageLog||[]); Store._triageLog.unshift({t:fmtTime(),msg,cls:'tri'}); renderLogList('triageLog', Store._triageLog); }
+function logEngine(){
+  const el = document.getElementById('engineLog');
+  el.innerHTML = lastEngineTrace.map(e => `<div class="log-line algo">${escapeHtml(e.msg)}</div>`).join('') || '<div class="hint">No routing computed yet.</div>';
+  document.getElementById('engineAlgoLabel').textContent = currentAlgo==='dijkstra' ? '(Dijkstra)' : '(A*)';
+}
+function renderLogList(elId, arr){
+  document.getElementById(elId).innerHTML = (arr||[]).slice(0,60).map(l=>`<div class="log-line ${l.cls||''}">[${l.t}] ${l.msg}</div>`).join('') || '<div class="hint">No activity yet.</div>';
+}
+
+/* ============================================================
+   TRIAGE PRIORITY QUEUE — decides WHO gets dispatched first.
+   Independent of the routing engine above.
+   ============================================================ */
+const SEV_WEIGHT = {Critical:3, High:2, Medium:1};
+function comparePriority(a,b){
+  const wa=SEV_WEIGHT[a.severity], wb=SEV_WEIGHT[b.severity];
+  if(wb!==wa) return wb-wa;
+  if(b.people!==a.people) return b.people-a.people;
+  return a.createdAt-b.createdAt;
+}
+function triageReason(inc, idx, batch){
+  if(idx===0) return `<b>${inc.id}</b> ranked first — ${inc.severity} severity, ${inc.people} people.`;
+  const prev=batch[idx-1];
+  if(SEV_WEIGHT[prev.severity]!==SEV_WEIGHT[inc.severity]) return `<b>${inc.id}</b> after <b>${prev.id}</b> — ${prev.severity} outranks ${inc.severity}.`;
+  if(prev.people!==inc.people) return `<b>${inc.id}</b> after <b>${prev.id}</b> — tie on severity, ${prev.people} &gt; ${inc.people} people.`;
+  return `<b>${inc.id}</b> after <b>${prev.id}</b> — tie on severity &amp; headcount, received later.`;
+}
+
+let pendingQueue=[], dispatcherRunning=false;
+function submitIncident(data){
+  const inc = Object.assign({ id:'SOS-'+String(nextIncidentId++).padStart(4,'0'), status:'Queued', createdAt:Date.now(), assignedCampId:null, route:null, needs:[], contact:'' }, data);
+  Store.incidents.push(inc);
+  pendingQueue.push(inc.id);
+  renderAll();
+  scheduleDispatch();
+  return inc;
+}
+function scheduleDispatch(){ if(dispatcherRunning)return; dispatcherRunning=true; setTimeout(processQueueBatch,350); }
+async function processQueueBatch(){
+  if(pendingQueue.length===0){ dispatcherRunning=false; return; }
+  const batchIds=[...new Set(pendingQueue)]; pendingQueue=[];
+  const batch = batchIds.map(id=>Store.incidents.find(i=>i.id===id)).filter(Boolean);
+  batch.sort(comparePriority);
+  if(batch.length>1){
+    logTriage(`⚡ ${batch.length} SOS received together. Triage order:`);
+    batch.forEach((inc,idx)=>logTriage(triageReason(inc,idx,batch)));
+    logMain(`⚡ Triage resolved ${batch.length} simultaneous SOS — order: ${batch.map(b=>b.id).join(' → ')}`, 'tri');
+  }
+  for(const inc of batch) dispatchOne(inc);
+  setTimeout(processQueueBatch,250);
+}
+function dispatchOne(inc){
+  const best = findBestCamp(inc);
+  logEngine();
+  if(!best){
+    inc.status='Waiting - No Capacity';
+    logMain(`⚠ ${inc.id} (${inc.severity}, ${inc.people}p) — no camp with free capacity reachable.`, 'err');
+    renderAll(); return;
+  }
+  inc.assignedCampId = best.camp.id;
+  inc.route = best.route;
+  inc.status='Assigned';
+  best.camp.occupancy += inc.people;
+  logMain(`${inc.id} (${inc.severity}) → <b>${best.camp.name}</b> · ${best.route.algo==='dijkstra'?'Dijkstra':'A*'} shortest path ${best.route.distanceKm} km · ETA ${Math.round(best.route.etaMin)} min`, 'ok');
+  logCamp(best.camp, `New assignment ${inc.id} — ${inc.people}p, ${inc.severity}. Route ${best.route.distanceKm} km / ETA ${Math.round(best.route.etaMin)} min.`, 'ok');
+  renderAll();
+}
+function dispatchTeam(incId){
+  const inc = Store.incidents.find(i=>i.id===incId);
+  if(!inc || !inc.route) return;
+  inc.status='Dispatched';
+  const camp = Store.camps.find(c=>c.id===inc.assignedCampId);
+  logMain(`${inc.id} — team dispatched from ${camp.name}.`, 'ok');
+  logCamp(camp, `Team dispatched for ${inc.id}. Following ${inc.route.path.join(' → ')}.`, 'ok');
+  renderAll();
+  animateTeam(inc);
+}
+function onTeamArrived(inc){
+  if(inc.status!=='Dispatched') return;
+  inc.status='On Scene';
+  const camp = Store.camps.find(c=>c.id===inc.assignedCampId);
+  logMain(`${inc.id} — team reached the scene.`,'ok');
+  logCamp(camp,`Team arrived on scene for ${inc.id}.`,'ok');
+  renderAll();
+  setTimeout(()=>markResolved(inc.id), 1600);
+}
+function markResolved(incId){
+  const inc = Store.incidents.find(i=>i.id===incId);
+  if(!inc || inc.status==='Resolved') return;
+  const camp = Store.camps.find(c=>c.id===inc.assignedCampId);
+  if(camp) camp.occupancy = Math.max(0, camp.occupancy-inc.people);
+  inc.status='Resolved';
+  Store._helped = (Store._helped||0) + inc.people;
+  logMain(`${inc.id} — resolved. ${inc.people} people assisted.`,'ok');
+  if(camp) logCamp(camp,`${inc.id} resolved, capacity freed.`,'ok');
+  renderAll();
+}
+
+/* ============================================================
+   ANIMATION — walk the "team" marker along the computed path
+   ============================================================ */
+const teamPositions = {}; // incId -> {x,y}
+function animateTeam(inc){
+  const path = inc.route.path;
+  const pts = path.map(id => nodeById[id]);
+  const totalMs = Math.max(1800, inc.route.etaMin * 90);
+  const segMs = totalMs / (pts.length-1 || 1);
+  let seg = 0, start = performance.now();
+  function frame(now){
+    if(inc.status!=='Dispatched'){ delete teamPositions[inc.id]; renderAll(); return; }
+    const elapsed = now-start;
+    const segIdx = Math.min(Math.floor(elapsed/segMs), pts.length-2);
+    const segT = Math.min(1, (elapsed - segIdx*segMs)/segMs);
+    const a = pts[segIdx], b = pts[Math.min(segIdx+1, pts.length-1)];
+    if(a && b){ teamPositions[inc.id] = { x: a.x+(b.x-a.x)*segT, y: a.y+(b.y-a.y)*segT }; }
+    renderMapsOnly();
+    if(elapsed >= totalMs){ delete teamPositions[inc.id]; onTeamArrived(inc); return; }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+
+/* ============================================================
+   RENDERING — SVG network maps
+   ============================================================ */
+const NS='http://www.w3.org/2000/svg';
+function drawBaseGraph(svg, opts){
+  svg.innerHTML='';
+  EDGE_PAIRS.forEach(([u,v])=>{
+    const a=nodeById[u], b=nodeById[v];
+    const line=document.createElementNS(NS,'line');
+    line.setAttribute('x1',a.x);line.setAttribute('y1',a.y);line.setAttribute('x2',b.x);line.setAttribute('y2',b.y);
+    line.setAttribute('stroke','#d3dde8');line.setAttribute('stroke-width','2');
+    svg.appendChild(line);
+  });
+  NODES.forEach(n=>{
+    const g=document.createElementNS(NS,'g');
+    g.setAttribute('data-node', n.id);
+    g.style.cursor='pointer';
+    const c=document.createElementNS(NS,'circle');
+    c.setAttribute('cx',n.x);c.setAttribute('cy',n.y);c.setAttribute('r',7);
+    c.setAttribute('fill','#c3cee0');c.setAttribute('stroke','#96a5bc');c.setAttribute('stroke-width','1.5');
+    g.appendChild(c);
+    const t=document.createElementNS(NS,'text');
+    t.setAttribute('x',n.x);t.setAttribute('y',n.y-12);t.setAttribute('text-anchor','middle');
+    t.setAttribute('font-family','Space Mono, monospace');t.setAttribute('font-size','9');t.setAttribute('fill','#5b6b85');
+    t.textContent=n.name;
+    g.appendChild(t);
+    if(opts && opts.onNodeClick) g.addEventListener('click', ()=>opts.onNodeClick(n.id));
+    svg.appendChild(g);
+  });
+}
+function drawMarker(svg, x, y, color, r=11, pulse=false){
+  const c=document.createElementNS(NS,'circle');
+  c.setAttribute('cx',x);c.setAttribute('cy',y);c.setAttribute('r',r);
+  c.setAttribute('fill',color);c.setAttribute('stroke','#fff');c.setAttribute('stroke-width','2');
+  if(pulse) c.setAttribute('style','filter:drop-shadow(0 0 5px '+color+');');
+  svg.appendChild(c);
+  return c;
+}
+function drawPath(svg, path, color, width=4){
+  if(!path || path.length<2) return;
+  const pts = path.map(id=>nodeById[id]);
+  const line=document.createElementNS(NS,'polyline');
+  line.setAttribute('points', pts.map(p=>`${p.x},${p.y}`).join(' '));
+  line.setAttribute('fill','none');line.setAttribute('stroke',color);line.setAttribute('stroke-width',width);
+  line.setAttribute('stroke-linecap','round');line.setAttribute('stroke-linejoin','round');
+  svg.appendChild(line);
+}
+
+function renderCampsOnMap(svg, camps){
+  camps.forEach(c=>{
+    const n = nodeById[c.nodeId];
+    drawMarker(svg, n.x, n.y, '#2f6fed', 12);
+    const t=document.createElementNS(NS,'text');
+    t.setAttribute('x',n.x);t.setAttribute('y',n.y+24);t.setAttribute('text-anchor','middle');
+    t.setAttribute('font-family','Space Mono, monospace');t.setAttribute('font-size','9');t.setAttribute('font-weight','700');t.setAttribute('fill','#2f6fed');
+    t.textContent=c.name;
+    svg.appendChild(t);
+  });
+}
+
+function renderUserView(){
+  const myName = document.getElementById('uName').value.trim();
+  const mine = Store.incidents.filter(i => i.submittedBy === 'me');
+  document.getElementById('myRequests').innerHTML = mine.slice().reverse().map(inc=>`
+    <div class="req-card">
+      <div style="display:flex;justify-content:space-between;"><b>${inc.id}</b><span class="badge ${statusBadgeClass(inc.status)}">${inc.status}</span></div>
+      <div style="margin-top:4px;color:var(--text-dim);">${nodeById[inc.nodeId].name} · ${inc.people}p · <span class="badge ${sevBadgeClass(inc.severity)}">${inc.severity}</span></div>
+      ${inc.route ? `<div style="margin-top:4px;">→ ${Store.camps.find(c=>c.id===inc.assignedCampId)?.name||''} · ${inc.route.distanceKm} km · ETA ${Math.round(inc.route.etaMin)} min</div>` : ''}
+    </div>`).join('') || '<div class="hint">No requests sent yet.</div>';
+
+  const resolvedPeople = Store.incidents.filter(i=>i.status==='Resolved').reduce((s,i)=>s+i.people,0);
+  document.getElementById('uHelpedCount').textContent = resolvedPeople;
+  const withEta = Store.incidents.filter(i=>i.route);
+  document.getElementById('uAvgEta').textContent = withEta.length ? Math.round(withEta.reduce((s,i)=>s+i.route.etaMin,0)/withEta.length) : '—';
+
+  const svg = document.getElementById('map-user');
+  drawBaseGraph(svg);
+  renderCampsOnMap(svg, Store.camps);
+  const myActive = mine.filter(i=>['Queued','Assigned','Dispatched','On Scene'].includes(i.status));
+  myActive.forEach(inc=>{
+    if(inc.route) drawPath(svg, inc.route.path, '#e0304f55', 5);
+    const n = nodeById[inc.nodeId];
+    drawMarker(svg, n.x, n.y, '#e0304f', 12, true);
+    if(teamPositions[inc.id]) drawMarker(svg, teamPositions[inc.id].x, teamPositions[inc.id].y, '#0ea394', 9);
+  });
+}
+
+let selectedReliefCampId = null;
+function renderReliefView(){
+  const campSelect = document.getElementById('reliefCampSelect');
+  if(campSelect.options.length !== Store.camps.length){
+    campSelect.innerHTML = Store.camps.map(c=>`<option value="${c.id}">${c.name}</option>`).join('');
+    if(!selectedReliefCampId) selectedReliefCampId = Store.camps[0]?.id;
+  }
+  campSelect.value = selectedReliefCampId;
+  const camp = Store.camps.find(c=>c.id===selectedReliefCampId);
+  if(!camp) return;
+  document.getElementById('reliefStatusSelect').value = camp.status;
+  document.getElementById('resMedical').value = camp.inv.medical;
+  document.getElementById('resFood').value = camp.inv.food;
+  document.getElementById('resWater').value = camp.inv.water;
+  document.getElementById('resBlankets').value = camp.inv.blankets;
+  const pct = camp.capacity ? Math.round(100*camp.occupancy/camp.capacity) : 0;
+  document.getElementById('reliefOccLabel').textContent = `${camp.occupancy} / ${camp.capacity}`;
+  document.getElementById('reliefOccPct').textContent = pct+'%';
+  document.getElementById('reliefGauge').style.width = Math.min(100,pct)+'%';
+
+  const assigned = Store.incidents.filter(i=>i.assignedCampId===camp.id && ['Assigned','Dispatched','On Scene'].includes(i.status));
+  document.getElementById('reliefQueueCount').textContent = assigned.length?`(${assigned.length})`:'';
+  document.getElementById('reliefQueue').innerHTML = assigned.map(inc=>{
+    let actionBtn = '';
+    if(inc.status==='Assigned') actionBtn = `<button class="accent small" style="width:100%;" onclick="dispatchTeam('${inc.id}')">🚑 Dispatch Team</button>`;
+    else if(inc.status==='Dispatched') actionBtn = `<button class="small" style="width:100%;" disabled>Team en route…</button>`;
+    else actionBtn = `<button class="small" style="width:100%;" disabled>On scene</button>`;
+    return `<div class="req-card">
+      <div style="display:flex;justify-content:space-between;"><b>${inc.id}</b><span class="badge ${sevBadgeClass(inc.severity)}">${inc.severity}</span></div>
+      <div style="margin-top:4px;color:var(--text-dim);">${nodeById[inc.nodeId].name} · ${inc.people}p · ${inc.route.distanceKm} km · ETA ${Math.round(inc.route.etaMin)} min</div>
+      <div style="margin-top:6px;">${actionBtn}</div>
+    </div>`;
+  }).join('') || '<div class="hint">No assignments yet.</div>';
+
+  renderLogList('logsRelief', camp.log||[]);
+
+  const svg = document.getElementById('map-relief');
+  drawBaseGraph(svg);
+  const cn = nodeById[camp.nodeId];
+  drawMarker(svg, cn.x, cn.y, '#2f6fed', 13, true);
+  assigned.forEach(inc=>{
+    drawPath(svg, inc.route.path, '#e0304f55', 5);
+    const n = nodeById[inc.nodeId];
+    drawMarker(svg, n.x, n.y, '#e0304f', 11);
+    if(teamPositions[inc.id]) drawMarker(svg, teamPositions[inc.id].x, teamPositions[inc.id].y, '#0ea394', 9);
+  });
+}
+
+function renderCommandView(){
+  const active = Store.incidents.filter(i=>['Queued','Assigned','Dispatched','On Scene'].includes(i.status));
+  document.getElementById('cActiveCount').textContent = active.length;
+  const withRoute = Store.incidents.filter(i=>i.route);
+  document.getElementById('cAvgDist').textContent = withRoute.length ? (withRoute.reduce((s,i)=>s+i.route.distanceKm,0)/withRoute.length).toFixed(1) : '—';
+  document.getElementById('cAvgEta').textContent = withRoute.length ? Math.round(withRoute.reduce((s,i)=>s+i.route.etaMin,0)/withRoute.length) : '—';
+  const totalCap = Store.camps.reduce((s,c)=>s+c.capacity,0);
+  const totalOcc = Store.camps.reduce((s,c)=>s+c.occupancy,0);
+  document.getElementById('cCapUtil').textContent = totalCap ? Math.round(100*totalOcc/totalCap)+'%' : '—';
+
+  const sevCounts = {Critical:0,High:0,Medium:0};
+  Store.incidents.forEach(i=>sevCounts[i.severity]=(sevCounts[i.severity]||0)+1);
+  const maxC = Math.max(1,...Object.values(sevCounts));
+  const sevColors={Critical:'#e0304f',High:'#c97a00',Medium:'#5b6b85'};
+  document.getElementById('sevBars').innerHTML = Object.entries(sevCounts).map(([k,v])=>`
+    <div>
+      <div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:10px;margin-bottom:3px;"><span>${k}</span><span>${v}</span></div>
+      <div style="height:8px;background:var(--panel-alt);border:1px solid var(--border);border-radius:5px;overflow:hidden;">
+        <div style="height:100%;width:${(v/maxC)*100}%;background:${sevColors[k]};"></div>
+      </div>
+    </div>`).join('');
+
+  const sorted = Store.incidents.slice().sort(comparePriority);
+  document.getElementById('priorityQueueBody').innerHTML = sorted.map((inc,idx)=>`
+    <tr>
+      <td>${idx+1}</td><td>${inc.id}</td>
+      <td><span class="badge ${sevBadgeClass(inc.severity)}">${inc.severity}</span></td>
+      <td>${inc.people}</td>
+      <td><span class="badge ${statusBadgeClass(inc.status)}">${inc.status}</span></td>
+      <td>${Store.camps.find(c=>c.id===inc.assignedCampId)?.name || '—'}</td>
+      <td>${inc.route ? inc.route.distanceKm : '—'}</td>
+    </tr>`).join('') || `<tr><td colspan="7" class="hint">No incidents yet.</td></tr>`;
+
+  document.getElementById('campsStatusList').innerHTML = Store.camps.map(c=>`
+    <div class="req-card" style="margin-bottom:8px;">
+      <div style="display:flex;justify-content:space-between;"><b>${c.name}</b><span class="badge ${c.status==='Available'?'resolved':c.status==='Full'?'crit':'high'}">${c.status}</span></div>
+      <div style="margin-top:4px;color:var(--text-dim);">${nodeById[c.nodeId].name} · ${c.occupancy}/${c.capacity} occupied</div>
+    </div>`).join('');
+
+  renderLogList('logsCommand', Store._mainLog||[]);
+  renderLogList('triageLog', Store._triageLog||[]);
+  logEngine();
+
+  const svg = document.getElementById('map-command');
+  drawBaseGraph(svg, { onNodeClick: (nodeId)=>{
+    document.getElementById('cLocSelect').value = nodeId;
+  }});
+  renderCampsOnMap(svg, Store.camps);
+  active.forEach(inc=>{
+    if(inc.route) drawPath(svg, inc.route.path, '#e0304f40', 4);
+    const n = nodeById[inc.nodeId];
+    drawMarker(svg, n.x, n.y, '#e0304f', 10);
+    if(teamPositions[inc.id]) drawMarker(svg, teamPositions[inc.id].x, teamPositions[inc.id].y, '#0ea394', 8);
+  });
+}
+
+function statusBadgeClass(s){ return {'Queued':'queued','Assigned':'assigned','Dispatched':'dispatched','On Scene':'onscene','Resolved':'resolved'}[s] || 'queued'; }
+function sevBadgeClass(s){ return s==='Critical'?'crit':s==='High'?'high':'med'; }
+
+function renderMapsOnly(){
+  const activeRole = document.querySelector('.role-view.active').id;
+  if(activeRole==='view-user') renderUserView();
+  else if(activeRole==='view-relief') renderReliefView();
+  else renderCommandView();
+}
+function renderAll(){ renderUserView(); renderReliefView(); renderCommandView(); }
+
+/* ============================================================
+   INIT CAMPS
+   ============================================================ */
+function makeCamp(name, nodeId, capacity){
+  return { id:'CAMP-'+String(nextCampId++).padStart(2,'0'), name, nodeId, capacity, occupancy:0, status:'Available',
+    inv:{medical:20,food:40,water:60,blankets:30}, log:[] };
+}
+Store.camps.push(makeCamp('Vijay Nagar Relief Camp','VJN',50));
+Store.camps.push(makeCamp('Bhawarkuan Relief Camp','BWK',40));
+Store.camps.push(makeCamp('Rau Relief Camp','RAU',35));
+Store.camps.push(makeCamp('Nipania Relief Camp','NIP',45));
+
+/* ============================================================
+   UI WIRING
+   ============================================================ */
+document.querySelectorAll('.role-tab').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    document.querySelectorAll('.role-tab').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    document.querySelectorAll('.role-view').forEach(v=>v.classList.remove('active'));
+    document.getElementById('view-'+btn.dataset.role).classList.add('active');
+    renderMapsOnly();
+  });
+});
+
+document.getElementById('algoSelect').addEventListener('change', (e)=>{
+  currentAlgo = e.target.value;
+  logMain(`Routing engine switched to <b>${currentAlgo==='dijkstra'?'Dijkstra (priority)':'A* (heuristic)'}</b>. Future dispatches will use it.`, 'algo');
+  logEngine();
+});
+
+['uLocSelect','cLocSelect'].forEach(id=>{
+  const sel = document.getElementById(id);
+  sel.innerHTML = NODES.map(n=>`<option value="${n.id}">${n.name}</option>`).join('');
+});
+document.getElementById('newCampNode').innerHTML = NODES.map(n=>`<option value="${n.id}">${n.name}</option>`).join('');
+
+document.getElementById('uSubmitBtn').addEventListener('click', ()=>{
+  const nodeId = document.getElementById('uLocSelect').value;
+  const needs = Array.from(document.querySelectorAll('#uNeeds input:checked')).map(c=>c.value);
+  submitIncident({
+    name: document.getElementById('uName').value || 'Anonymous',
+    contact: document.getElementById('uContact').value,
+    nodeId,
+    people: parseInt(document.getElementById('uPeople').value)||1,
+    severity: document.getElementById('uSeverity').value,
+    needs,
+    submittedBy: 'me',
+  });
+  const banner = document.getElementById('uBanner');
+  banner.style.display='block';
+  banner.textContent = '🚨 SOS sent — entering triage queue…';
+  setTimeout(()=>banner.style.display='none', 2500);
+});
+
+document.getElementById('reliefCampSelect').addEventListener('change', e=>{ selectedReliefCampId=e.target.value; renderReliefView(); });
+document.getElementById('reliefStatusSelect').addEventListener('change', e=>{
+  const camp = Store.camps.find(c=>c.id===selectedReliefCampId);
+  camp.status = e.target.value;
+  logCamp(camp, `Status changed to ${camp.status}.`, 'ok');
+  renderAll();
+});
+document.getElementById('reliefUpdateInventoryBtn').addEventListener('click', ()=>{
+  const camp = Store.camps.find(c=>c.id===selectedReliefCampId);
+  camp.inv = {
+    medical: parseInt(document.getElementById('resMedical').value)||0,
+    food: parseInt(document.getElementById('resFood').value)||0,
+    water: parseInt(document.getElementById('resWater').value)||0,
+    blankets: parseInt(document.getElementById('resBlankets').value)||0,
+  };
+  logCamp(camp, `Inventory updated.`, 'ok');
+});
+
+document.getElementById('cCreateBtn').addEventListener('click', ()=>{
+  submitIncident({
+    name:'Command-logged incident',
+    nodeId: document.getElementById('cLocSelect').value,
+    people: parseInt(document.getElementById('cPeople').value)||1,
+    severity: document.getElementById('cSeverity').value,
+    needs: [], submittedBy:'command',
+  });
+});
+document.getElementById('cBurstBtn').addEventListener('click', ()=>{
+  const picks = ['RJW','BNS','SC8','APT','SDN'];
+  const sevs = ['Critical','High','Medium','High','Critical'];
+  picks.forEach((nodeId,i)=>{
+    submitIncident({ name:`Burst incident ${i+1}`, nodeId, people: 3+i*2, severity: sevs[i], needs:['Rescue'], submittedBy:'command' });
+  });
+});
+
+document.getElementById('addCampBtn').addEventListener('click', ()=>document.getElementById('addCampModal').classList.add('show'));
+document.getElementById('cancelCampBtn').addEventListener('click', ()=>document.getElementById('addCampModal').classList.remove('show'));
+document.getElementById('confirmCampBtn').addEventListener('click', ()=>{
+  const name = document.getElementById('newCampName').value.trim() || 'Unnamed Relief Point';
+  const nodeId = document.getElementById('newCampNode').value;
+  const capacity = parseInt(document.getElementById('newCampCapacity').value)||40;
+  Store.camps.push(makeCamp(name, nodeId, capacity));
+  document.getElementById('addCampModal').classList.remove('show');
+  logMain(`New relief point created: <b>${name}</b> at ${nodeById[nodeId].name}.`, 'ok');
+  renderAll();
+});
+
+function tickClock(){ document.getElementById('clock').textContent = new Date().toLocaleTimeString('en-GB'); }
+tickClock(); setInterval(tickClock,1000);
+
+renderAll();
+logMain('DisasterPro graph engine initialized — Dijkstra selected as the priority routing algorithm.', 'ok');
+</script>
+</body>
+</html>
